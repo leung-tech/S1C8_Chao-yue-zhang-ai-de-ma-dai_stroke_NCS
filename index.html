@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Language Explorer 語文基地 - 詞彙解碼系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+    <style>
+        body {
+            font-family: 'Nunito', 'PingFang TC', 'Heiti TC', 'Noto Sans TC', sans-serif;
+            color: #2D3748; 
+            transition: background-color 0.5s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 🎨 視覺減壓濾鏡 (Reading Overlays for Irlen Syndrome) */
+        body.theme-cream { background-color: #FDF9F1; } /* 柔和米黃 Default */
+        body.theme-apple { background-color: #F0FDF4; } /* 舒緩蘋果綠 */
+        body.theme-blue  { background-color: #F0F9FF; } /* 淡灰藍 */
+        body.theme-peach { background-color: #FFF7ED; } /* 暖粉橘 */
+
+        .kaishu { font-family: 'KaiTi', 'BiauKai', 'DFKai-SB', 'STKaiti', serif; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* SpLD 友善英文排版 (加寬間距、行高) */
+        .spld-en {
+            letter-spacing: 0.05em;
+            line-height: 1.6;
+            font-family: 'Comic Sans MS', 'Nunito', sans-serif;
+        }
+        
+        /* 聲調顏色視覺化 (Tone Color-Coding) */
+        .tone-1 { color: #EF4444; } /* 紅色 High Level */
+        .tone-2 { color: #F59E0B; } /* 橙色 High Rising */
+        .tone-3 { color: #10B981; } /* 綠色 Mid Level */
+        .tone-4 { color: #3B82F6; } /* 藍色 Low Falling */
+        .tone-5 { color: #8B5CF6; } /* 紫色 Low Rising */
+        .tone-6 { color: #4B5563; } /* 深灰 Low Level */
+
+        /* 自定義捲軸 */
+        .custom-scrollbar::-webkit-scrollbar { height: 12px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; border-radius: 8px; margin: 0 20px;}
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+        .custom-scrollbar { scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
+
+        /* 動畫集 */
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in-up { animation: fadeInUp 0.5s ease-out forwards; }
+        @keyframes subtlePop { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        .subtle-pop { animation: subtlePop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        
+        .badge-element { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.75rem 2rem; border-radius: 12px; font-weight: 800; letter-spacing: 0.05em; box-shadow: 0 4px 6px rgba(0,0,0,0.05); text-align: center; text-transform: uppercase;}
+        
+        .badge-yin { background-color: #E2E8F0; color: #475569; border: 2px solid #CBD5E1; } 
+        .badge-yi { background-color: #FEF3C7; color: #92400E; border: 2px solid #FDE68A; }
+        .badge-dict { background-color: #FFE4E6; color: #9F1239; border: 2px solid #FECDD3; } 
+        .badge-ju { background-color: #D1FAE5; color: #065F46; border: 2px solid #6EE7B7; } 
+        
+        .tts-btn { transition: transform 0.2s, background-color 0.2s; cursor: pointer; }
+        .tts-btn:active { transform: scale(0.95); }
+
+        body.focus-mode-active .learning-module { display: none; }
+        body.focus-mode-active .learning-module.active-module { display: flex; animation: fadeInUp 0.5s ease-out forwards; }
+        
+        .toggle-checkbox:checked { right: 0; border-color: #10B981; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #10B981; }
+        .toggle-checkbox:checked + .toggle-label:after { transform: translateX(100%); border-color: white; }
+
+        /* 🖼️ Image Placeholder Style */
+        .img-placeholder {
+            position: relative;
+            background: linear-gradient(135deg, #F0FDF4 0%, #D1FAE5 100%);
+            color: #065F46;
+            font-weight: 800;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 1.5rem;
+            border: 4px solid #6EE7B7;
+            aspect-ratio: 16/9;
+            width: 100%;
+            max-width: 100%;
+            box-shadow: inset 0 2px 8px rgba(0,0,0,0.1);
+            overflow: hidden; 
+        }
+
+        .img-placeholder img {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            z-index: 10;
+        }
+
+        .emoji-bg {
+            position: absolute;
+            font-size: 8rem;
+            opacity: 0.15;
+            z-index: 1;
+        }
+
+        /* 畫布響應式 */
+        #canvas-container {
+            width: 100%;
+            max-width: 320px;
+            aspect-ratio: 1 / 1;
+            margin: 0 auto;
+            background-color: #F8FAFC;
+            position: relative;
+        }
+        #character-canvas svg { width: 100% !important; height: 100% !important; position: absolute; z-index: 10; }
+        .fallback-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12rem; color: #CBD5E1; z-index: 5; user-select: none;}
+        
+        .char-tab { transition: all 0.2s; border-bottom-width: 4px; border-color: transparent; }
+        .char-tab.active { border-color: #059669; background-color: #ECFDF5; color: #065F46; transform: scale(1.05); font-weight: 900;}
+        
+        .char-tab-phase3 { transition: all 0.2s; border-bottom-width: 4px; border-color: transparent; }
+        .char-tab-phase3.active { border-color: #E11D48; background-color: #FFF1F2; color: #9F1239; transform: scale(1.05); font-weight: 900;}
+
+        /* 生字庫抽屜 */
+        #vocab-bank-drawer {
+            transition: transform 0.3s ease-in-out;
+            transform: translateX(100%);
+        }
+        #vocab-bank-drawer.open { transform: translateX(0); }
+    </style>
+</head>
+<body class="theme-cream flex flex-col h-[100dvh] overflow-hidden">
+
+    <!-- 視覺化進度條 (Progress Bar) -->
+    <div class="w-full bg-slate-200 h-2 overflow-hidden z-30">
+        <div id="main-progress-bar" class="bg-emerald-500 h-full transition-all duration-500" style="width: 0%"></div>
+    </div>
+
+    <!-- 頂部橫向導覽列 -->
+    <div class="w-full bg-[#059669] shadow-md flex flex-col z-20 flex-shrink-0 border-b border-[#047857]">
+        <div class="p-3 lg:p-4 text-white flex justify-between items-center w-full">
+            <div class="flex flex-col">
+                <h1 class="text-xl md:text-2xl lg:text-3xl font-bold tracking-widest drop-shadow-sm flex items-center gap-2"><span>🚀</span> 語文解碼系統</h1>
+                <span class="text-sm md:text-base lg:text-lg text-emerald-100 font-mono">Unit 8: 超越障礙的麻袋 (The Sack that Overcame Obstacles)</span>
+            </div>
+            
+            <div class="flex gap-3 md:gap-6 items-center">
+                <span id="progress-text" class="hidden md:block text-emerald-100 font-bold font-mono text-lg mr-2">Word 1 of 16</span>
+                
+                <button onclick="window.cycleTheme()" class="bg-[#047857] hover:bg-emerald-800 text-white px-4 md:px-5 py-3 rounded-xl border border-emerald-400 flex items-center gap-2 transition-colors shadow-inner" aria-label="Toggle Reading Overlay Background">
+                    <span class="text-2xl">🎨</span><span class="hidden md:inline font-bold text-lg">Theme</span>
+                </button>
+                
+                <button onclick="toggleVocabBank()" class="bg-emerald-700 hover:bg-emerald-800 text-white px-4 md:px-5 py-3 rounded-xl border border-emerald-500 flex items-center gap-2 transition-colors" aria-label="Open Vocabulary Bank">
+                    <span class="text-2xl">📚</span><span class="hidden lg:inline font-bold text-lg">詞彙庫 (Vocab Bank)</span>
+                </button>
+
+                <div class="flex items-center justify-center gap-3 bg-[#047857] px-4 py-3 rounded-xl border border-emerald-400 shadow-inner">
+                    <div class="flex flex-col text-right">
+                        <span class="text-base md:text-lg font-bold text-white">專注模式</span>
+                        <span class="text-sm font-bold text-emerald-200">Focus Mode</span>
+                    </div>
+                    <div class="relative inline-block w-12 md:w-14 align-middle select-none transition duration-200 ease-in mt-1">
+                        <input type="checkbox" name="toggle" id="sen-toggle" class="toggle-checkbox absolute block w-6 h-6 md:w-7 md:h-7 rounded-full bg-white border-4 appearance-none cursor-pointer z-10 transition-transform duration-200 ease-in-out" checked onclick="window.toggleFocusMode()" aria-label="Toggle Focus Mode"/>
+                        <label for="sen-toggle" class="toggle-label block overflow-hidden h-6 md:h-7 rounded-full bg-emerald-300 cursor-pointer transition-colors duration-200 ease-in-out"></label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="relative w-full bg-white/60 backdrop-blur-sm shadow-sm border-b border-slate-200 group">
+            <button onclick="document.getElementById('word-list').scrollBy({left: -300, behavior: 'smooth'})" class="absolute left-0 top-0 h-full px-2 bg-gradient-to-r from-white via-white/80 to-transparent z-10 hidden md:flex items-center justify-center text-slate-400 hover:text-emerald-600 transition-colors pointer-events-auto w-10" aria-label="Scroll left">
+                <span class="text-3xl font-black mb-1">‹</span>
+            </button>
+            
+            <ul id="word-list" class="flex overflow-x-auto snap-x snap-mandatory custom-scrollbar p-2 md:p-3 gap-2 md:gap-3 md:px-10">
+                <!-- JS 動態生成 -->
+            </ul>
+
+            <button onclick="document.getElementById('word-list').scrollBy({left: 300, behavior: 'smooth'})" class="absolute right-0 top-0 h-full px-2 bg-gradient-to-l from-white via-white/80 to-transparent z-10 hidden md:flex items-center justify-center text-slate-400 hover:text-emerald-600 transition-colors pointer-events-auto w-10" aria-label="Scroll right">
+                <span class="text-3xl font-black mb-1">›</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 側邊生字庫抽屜 (Vocab Bank) -->
+    <div id="vocab-bank-drawer" class="fixed inset-y-0 right-0 w-full md:w-[450px] bg-white shadow-2xl z-50 flex flex-col border-l border-slate-200">
+        <div class="p-6 bg-emerald-600 text-white flex justify-between items-center">
+            <div class="flex flex-col">
+                <h2 class="text-3xl font-bold">📚 我的詞彙庫</h2>
+                <span class="text-lg font-mono text-emerald-200">My Vocab Bank</span>
+            </div>
+            <button onclick="toggleVocabBank()" class="text-5xl hover:text-emerald-200 leading-none" aria-label="Close Vocab Bank">&times;</button>
+        </div>
+        <div class="flex-1 overflow-y-auto p-6 flex flex-col gap-6 bg-slate-50" id="vocab-bank-list">
+            <!-- JS 動態生成已完成的詞彙 -->
+        </div>
+    </div>
+
+    <!-- 下方主內容區 -->
+    <div class="flex-1 overflow-y-auto p-4 md:p-8 lg:p-10 flex flex-col items-center relative pb-40 scroll-smooth" id="main-content">
+        
+        <div class="w-full max-w-6xl mx-auto flex flex-col gap-12 md:gap-20" id="learning-container">
+            
+            <!-- PHASE 1: Character-by-Character Decoding -->
+            <div id="module-1" class="learning-module active-module w-full flex-col items-center relative mt-10 bg-white/90 backdrop-blur-md rounded-3xl p-8 md:p-10 border-2 border-slate-200 shadow-sm">
+                <div class="absolute -top-8 flex justify-center w-full z-10 left-0">
+                    <div class="badge-element badge-yin shadow-sm">
+                        <span class="text-xl md:text-2xl lg:text-3xl tracking-wider text-slate-700">🧩 Phase 1: 逐字解碼</span>
+                        <span class="text-sm md:text-base text-slate-500 mt-1 font-mono">Character Decoding</span>
+                    </div>
+                </div>
+                
+                <div class="w-full text-center mb-8 mt-6 flex flex-col gap-2">
+                    <p class="text-slate-700 font-bold text-2xl md:text-3xl lg:text-4xl">點擊字元進行獨立分析</p>
+                    <p class="text-slate-500 font-bold text-lg md:text-xl spld-en">Click a character for independent analysis.</p>
+                </div>
+
+                <div class="flex justify-center gap-3 md:gap-6 mb-10 bg-slate-50/80 p-3 md:p-5 rounded-2xl border border-slate-200 w-full overflow-x-auto" id="char-tabs-container">
+                    <!-- JS Generated Tabs -->
+                </div>
+
+                <div class="flex flex-col lg:flex-row items-stretch justify-center gap-10 w-full bg-[#FAFAFA]/80 border border-slate-200 rounded-3xl p-8 shadow-sm">
+                    
+                    <div class="flex flex-col items-center justify-start gap-8 w-full lg:w-1/2">
+                        <div class="flex flex-col items-center bg-white px-8 py-6 rounded-2xl border border-slate-200 w-full shadow-sm">
+                            <span class="text-lg md:text-xl font-bold text-slate-500 mb-3">獨立拼音 (Cantonese Jyutping)</span>
+                            
+                            <div class="flex items-center gap-4 mb-4">
+                                <span class="text-5xl md:text-6xl font-mono font-bold tracking-widest bg-slate-50 px-6 py-3 rounded-xl border border-slate-100" id="sub-char-jyutping"></span>
+                                <div class="flex flex-col gap-2 ml-2 flex-shrink-0">
+                                    <button onclick="window.speakSubChar('zh-HK', false)" aria-label="Play Cantonese pronunciation normal speed" class="tts-btn w-12 h-12 md:w-14 md:h-14 rounded-xl bg-emerald-50 text-emerald-600 shadow-sm text-2xl flex items-center justify-center border border-emerald-200">🔊</button>
+                                    <button onclick="window.speakSubChar('zh-HK', true)" aria-label="Play Cantonese pronunciation slow speed" class="tts-btn w-12 h-12 md:w-14 md:h-14 rounded-xl bg-slate-100 text-slate-600 shadow-sm text-2xl flex items-center justify-center border border-slate-200">🐌</button>
+                                </div>
+                            </div>
+                            
+                            <div class="w-full flex items-center justify-center gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200 text-2xl md:text-3xl" id="sub-char-jyutping-breakdown">
+                            </div>
+                        </div>
+                        
+                        <div class="flex flex-col items-center bg-emerald-50/60 px-8 py-6 rounded-2xl border border-emerald-100 w-full shadow-sm">
+                            <span class="text-lg md:text-xl font-bold text-emerald-600 mb-3">獨立字義 (English Meaning)</span>
+                            <div class="flex items-center gap-4">
+                                <span class="text-5xl md:text-6xl font-black text-emerald-800 spld-en text-center" id="sub-char-english"></span>
+                                <div class="flex flex-col gap-2 ml-2 flex-shrink-0">
+                                    <button onclick="window.speakSubChar('en-US', false)" aria-label="Play English meaning normal speed" class="tts-btn w-12 h-12 md:w-14 md:h-14 rounded-xl bg-white text-emerald-600 shadow-sm text-2xl flex items-center justify-center border border-emerald-200">🔊</button>
+                                    <button onclick="window.speakSubChar('en-US', true)" aria-label="Play English meaning slow speed" class="tts-btn w-12 h-12 md:w-14 md:h-14 rounded-xl bg-slate-100 text-slate-600 shadow-sm text-2xl flex items-center justify-center border border-slate-200">🐌</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-2 bg-rose-50/60 border-2 border-rose-200 rounded-2xl p-6 w-full flex items-center justify-between shadow-sm">
+                            <div class="flex flex-col text-left">
+                               <span class="text-rose-800 font-bold text-2xl">部首解析</span>
+                               <span class="text-rose-600 font-bold text-lg spld-en">Radical Meaning</span>
+                            </div>
+                            <div class="flex items-center gap-4 bg-white px-6 py-3 rounded-xl border border-rose-100 shadow-inner">
+                               <span class="text-5xl md:text-6xl kaishu font-black text-rose-600" id="sub-char-radical"></span>
+                               <span class="text-4xl text-slate-400">=</span>
+                               <span class="text-3xl md:text-4xl font-black text-rose-600 spld-en text-center" id="sub-char-radical-en"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col items-center justify-center w-full lg:w-1/2 bg-white rounded-2xl border border-slate-200 p-8 shadow-sm">
+                        <span class="text-lg md:text-xl font-bold text-slate-500 mb-6 flex items-center gap-3"><span>結構與筆順 (Strokes)</span> <span class="text-red-500 ml-2 text-sm bg-red-50 px-3 py-1 rounded-lg border border-red-100">■ 紅色 = 部首 (Radical)</span></span>
+                        
+                        <div class="relative border-2 border-slate-300 rounded-2xl overflow-hidden shadow-inner flex justify-center items-center p-2" id="canvas-container">
+                            <div class="absolute inset-0 pointer-events-none opacity-30">
+                                <div class="w-full h-full border-b-2 border-dashed border-slate-500 absolute top-1/2 -translate-y-1/2"></div>
+                                <div class="w-full h-full border-r-2 border-dashed border-slate-500 absolute left-1/2 -translate-x-1/2"></div>
+                            </div>
+                            <div id="character-canvas" class="absolute inset-0 z-10 cursor-pointer" style="touch-action: none;"></div>
+                        </div>
+                        
+                        <div class="mt-8 flex flex-row gap-4 w-full max-w-[400px]">
+                            <button onclick="window.playAnimation()" class="flex-1 py-4 md:py-5 bg-[#475569] hover:bg-[#334155] text-white rounded-xl shadow-md transition-colors flex flex-col items-center justify-center gap-1" aria-label="Animate strokes">
+                                <span class="font-bold text-xl md:text-2xl">▶ 解析 (Animate)</span>
+                            </button>
+                            <button onclick="window.startQuiz()" class="flex-1 py-4 md:py-5 bg-[#059669] hover:bg-[#047857] text-white rounded-xl shadow-md transition-colors flex flex-col items-center justify-center gap-1" aria-label="Practice writing">
+                                <span class="font-bold text-xl md:text-2xl">✍️ 試寫 (Practice)</span>
+                            </button>
+                        </div>
+                        
+                        <div class="mt-6 flex flex-col items-center h-20 transition-opacity w-full text-center">
+                            <span id="quiz-feedback-zh" class="text-2xl md:text-3xl font-bold tracking-wide"></span>
+                            <span id="quiz-feedback-en" class="text-lg md:text-xl font-bold opacity-80 mt-2 spld-en"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="window.nextModule(2)" class="focus-next-btn mt-10 md:mt-14 bg-slate-700 hover:bg-slate-800 text-white w-full py-5 md:py-6 rounded-2xl shadow-md transition-transform active:scale-95 flex flex-col items-center gap-2">
+                    <span class="font-bold text-2xl md:text-3xl tracking-widest">進入 Phase 2 ➡️</span>
+                    <span class="font-bold text-base md:text-lg text-slate-300 font-mono">Proceed to Word Integration</span>
+                </button>
+            </div>
+
+            <!-- PHASE 2: Vocabulary Integration -->
+            <div id="module-2" class="learning-module w-full flex-col items-center relative mt-10 bg-white/90 backdrop-blur-md rounded-3xl p-8 md:p-10 border-2 border-amber-200 shadow-sm">
+                <div class="absolute -top-8 flex justify-center w-full z-10 left-0">
+                    <div class="badge-element badge-yi shadow-sm px-6 md:px-8 py-2 md:py-2">
+                        <span class="text-xl md:text-2xl lg:text-3xl tracking-wider">🔗 Phase 2: 詞彙建構</span>
+                        <span class="text-sm md:text-base text-amber-700 mt-1 font-mono">Word Integration</span>
+                    </div>
+                </div>
+
+                <div class="w-full text-center mb-8 mt-6 flex flex-col gap-2">
+                    <p class="text-amber-900 font-bold text-2xl md:text-3xl lg:text-4xl">意群切割與構詞法則</p>
+                    <p class="text-amber-700 font-bold text-lg md:text-xl spld-en">Chunking & Word Formation</p>
+                </div>
+
+                <div class="flex flex-col gap-8 md:gap-12 w-full">
+                    <div class="bg-[#FFFBEB]/80 p-8 md:p-10 rounded-3xl border-2 border-amber-200 shadow-sm flex flex-col items-center text-center gap-10">
+                        
+                        <div class="flex flex-col md:flex-row items-center justify-center gap-6 md:gap-8 bg-white p-8 rounded-3xl border border-amber-100 w-full shadow-sm" id="word-equation">
+                            <!-- JS Generated Chunking -->
+                        </div>
+                        
+                        <div class="flex flex-col md:flex-row gap-6 md:gap-8 w-full">
+                            <div class="flex-1 flex flex-col items-center gap-4 md:gap-5 bg-white p-6 md:p-8 rounded-2xl border border-amber-100 shadow-sm">
+                                <span class="text-lg md:text-xl font-bold text-slate-500">整體語音 (Cantonese)</span>
+                                <div class="flex items-center gap-4">
+                                    <span class="text-3xl md:text-4xl lg:text-5xl font-mono font-bold text-slate-800 bg-slate-50 px-6 py-3 rounded-xl border border-slate-100" id="display-word-jyutping"></span>
+                                    <div class="flex flex-col gap-2 ml-3 flex-shrink-0">
+                                        <button onclick="window.speakWord('zh-HK', false)" aria-label="Play word Cantonese normal speed" class="tts-btn w-12 h-12 md:w-14 md:h-14 rounded-xl bg-amber-50 text-amber-700 shadow-sm flex items-center justify-center border border-amber-200 text-2xl">🔊</button>
+                                        <button onclick="window.speakWord('zh-HK', true)" aria-label="Play word Cantonese slow speed" class="tts-btn w-12 h-12 md:w-14 md:h-14 rounded-xl bg-slate-100 text-slate-600 shadow-sm flex items-center justify-center border border-slate-200 text-2xl">🐌</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex-1 flex flex-col items-center gap-4 md:gap-5 bg-white p-6 md:p-8 rounded-2xl border border-amber-100 shadow-sm">
+                                <span class="text-lg md:text-xl font-bold text-slate-500">整體語義 (English)</span>
+                                <div class="flex items-center gap-4">
+                                    <span class="text-4xl md:text-5xl lg:text-6xl font-black text-slate-800 spld-en text-center" id="display-word-english"></span>
+                                    <div class="flex flex-col gap-2 ml-3 flex-shrink-0">
+                                        <button onclick="window.speakWord('en-US', false)" aria-label="Play word English normal speed" class="tts-btn w-12 h-12 md:w-14 md:h-14 rounded-xl bg-amber-50 text-amber-700 shadow-sm flex items-center justify-center border border-amber-200 text-2xl">🔊</button>
+                                        <button onclick="window.speakWord('en-US', true)" aria-label="Play word English slow speed" class="tts-btn w-12 h-12 md:w-14 md:h-14 rounded-xl bg-slate-100 text-slate-600 shadow-sm flex items-center justify-center border border-slate-200 text-2xl">🐌</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="w-full border-t-2 border-amber-200 pt-8 md:pt-10 mt-2 flex flex-col md:flex-row items-center gap-8 md:gap-12">
+                            <div class="img-placeholder w-full md:w-1/2 lg:w-[400px] mb-6 md:mb-0" id="display-word-image"></div>
+                            
+                            <div class="flex flex-col gap-6 md:gap-8 w-full md:w-1/2 text-left bg-white p-6 md:p-8 rounded-2xl border border-amber-100 shadow-sm">
+                                <span class="text-lg md:text-xl font-bold text-amber-600 uppercase tracking-widest border-b border-amber-100 pb-3 flex items-center gap-2"><span>🧠</span> 記憶策略 (Memory Strategy)</span>
+                                <div class="flex items-start gap-4 md:gap-5 pt-4">
+                                    <button onclick="window.speakMnemonic('zh-HK', false)" aria-label="Play Chinese mnemonic" class="tts-btn w-12 h-12 md:w-14 md:h-14 rounded-xl bg-slate-100 text-slate-600 shadow-sm flex items-center justify-center flex-shrink-0 border border-slate-200 text-2xl mt-1">🔊</button>
+                                    <p class="text-2xl md:text-3xl text-slate-700 font-bold leading-relaxed" id="display-mnemonic-zh"></p>
+                                </div>
+                                <div class="flex items-start gap-4 md:gap-5 pt-6 border-t border-slate-100 mt-2">
+                                    <button onclick="window.speakMnemonic('en-US', false)" aria-label="Play English mnemonic" class="tts-btn w-12 h-12 md:w-14 md:h-14 rounded-xl bg-slate-100 text-slate-600 shadow-sm flex items-center justify-center flex-shrink-0 border border-slate-200 text-2xl mt-1">🔊</button>
+                                    <p class="text-xl md:text-2xl text-slate-500 font-bold leading-relaxed spld-en" id="display-mnemonic-en"></p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="window.nextModule(3)" class="focus-next-btn mt-10 md:mt-14 bg-slate-700 hover:bg-slate-800 text-white w-full py-5 md:py-6 rounded-2xl shadow-md transition-transform active:scale-95 flex flex-col items-center gap-2">
+                    <span class="font-bold text-2xl md:text-3xl tracking-widest">進入 Phase 3 ➡️</span>
+                    <span class="font-bold text-base md:text-lg text-slate-300 font-mono">Proceed to Exam Strategy</span>
+                </button>
+            </div>
+
+            <!-- PHASE 3: Exam Strategy -->
+            <div id="module-3" class="learning-module w-full flex-col items-center relative mt-10 bg-white/90 backdrop-blur-md rounded-3xl p-8 md:p-10 border-2 border-rose-200 shadow-sm">
+                <div class="absolute -top-8 flex justify-center w-full z-10 left-0">
+                    <div class="badge-element badge-dict shadow-sm px-6 md:px-8 py-2 md:py-2 transform scale-105">
+                        <span class="text-xl md:text-2xl lg:text-3xl tracking-wider">🎯 Phase 3: 應試策略</span>
+                        <span class="text-sm md:text-base text-rose-500 mt-1 font-mono">Exam Strategy</span>
+                    </div>
+                </div>
+
+                <div class="w-full text-center mb-8 md:mb-10 mt-10 flex flex-col gap-3 bg-[#FFF1F2]/80 p-6 md:p-8 rounded-2xl border border-rose-100 shadow-sm">
+                    <p class="text-rose-800 font-black text-2xl md:text-3xl lg:text-4xl">配詞探索：選擇最易寫的字配搭</p>
+                    <p class="text-rose-600 font-bold text-lg md:text-xl lg:text-2xl spld-en">Strategy: Select a simple word combination for dictation.</p>
+                </div>
+
+                <div class="flex justify-center gap-3 md:gap-5 mb-8 bg-rose-50 p-4 md:p-6 rounded-2xl border border-rose-200 w-full overflow-x-auto" id="phase3-char-tabs-container">
+                    <!-- JS Generated Tabs -->
+                </div>
+
+                <div class="flex flex-col gap-8 md:gap-12 w-full items-center">
+                    <div class="flex flex-wrap items-center gap-3 md:gap-6 bg-white px-6 md:px-10 py-6 md:py-8 rounded-2xl shadow-sm border border-slate-200 w-full justify-center text-center">
+                        <span class="text-4xl md:text-5xl kaishu font-bold text-slate-400" id="bonus-rule-blank"></span>
+                        <span class="text-4xl md:text-5xl font-bold text-slate-300">+</span>
+                        <span class="text-5xl md:text-6xl kaishu font-bold text-rose-600 border-b-[6px] border-rose-400 pb-2" id="bonus-rule-char"></span>
+                        <span class="text-4xl md:text-5xl font-bold text-slate-300">=</span>
+                        <div class="flex flex-col items-center ml-2 md:ml-4 bg-emerald-50 px-6 py-2 rounded-xl border border-emerald-200">
+                            <span class="text-3xl md:text-5xl font-black text-emerald-600">100%</span>
+                            <span class="text-sm md:text-base font-bold text-emerald-500 mt-1 uppercase tracking-widest">Score</span>
+                        </div>
+                    </div>
+
+                    <div class="w-full bg-[#FAFAFA]/80 rounded-2xl md:rounded-3xl border-2 border-rose-200 overflow-hidden shadow-sm">
+                        <div class="bg-rose-50 border-b-2 border-rose-100 py-4 md:py-6 flex flex-col items-center text-center px-6">
+                            <span class="text-xl md:text-2xl font-bold text-slate-700 tracking-wide mb-1">請選擇適合你的應試配詞</span>
+                            <span class="text-base md:text-lg font-bold text-slate-500 spld-en">Select tactical word</span>
+                        </div>
+                        <div class="p-6 md:p-8 grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 w-full max-w-4xl mx-auto" id="bonus-words-container">
+                            <!-- JS Generated -->
+                        </div>
+                        <div class="py-4 md:py-5 bg-white flex flex-col items-center text-center h-24 md:h-28 transition-opacity justify-center border-t-2 border-slate-100">
+                            <span id="bonus-feedback-zh" class="text-xl md:text-2xl font-bold text-emerald-600 tracking-wide"></span>
+                            <span id="bonus-feedback-en" class="text-base md:text-lg font-bold text-emerald-500 mt-2 spld-en"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="window.nextModule(4)" class="focus-next-btn mt-10 md:mt-14 bg-slate-700 hover:bg-slate-800 text-white w-full py-5 md:py-6 rounded-2xl shadow-md transition-transform active:scale-95 flex flex-col items-center gap-2">
+                    <span class="font-bold text-2xl md:text-3xl tracking-widest">進入 Phase 4 ➡️</span>
+                    <span class="font-bold text-base md:text-lg text-slate-300 font-mono">Proceed to Contextual Application</span>
+                </button>
+            </div>
+
+            <!-- PHASE 4: Contextual Application -->
+            <div id="module-4" class="learning-module w-full flex-col items-center relative mt-10 bg-white/90 backdrop-blur-md rounded-3xl p-8 md:p-10 border-2 border-teal-200 shadow-sm">
+                <div class="absolute -top-8 flex justify-center w-full z-10 left-0">
+                    <div class="badge-element badge-ju shadow-sm px-6 md:px-8 py-2 md:py-2">
+                        <span class="text-xl md:text-2xl lg:text-3xl tracking-wider">📝 Phase 4: 語境應用</span>
+                        <span class="text-sm md:text-base text-teal-700 mt-1 font-mono">Contextual Application</span>
+                    </div>
+                </div>
+
+                <div class="w-full mt-8 md:mt-10">
+                    <div class="bg-teal-50/50 p-6 md:p-10 rounded-t-3xl border-t-2 border-l-2 border-r-2 border-slate-200 flex flex-col gap-3 md:gap-4">
+                        <span class="text-sm md:text-base lg:text-lg font-bold text-teal-600">邏輯語境 (Logical Context)</span>
+                        <div class="flex items-start gap-4 md:gap-6">
+                            <div class="flex flex-col gap-2 flex-shrink-0">
+                                <button onclick="window.speakSentence('en-US', false)" aria-label="Play English sentence normal speed" class="tts-btn w-12 h-12 md:w-16 md:h-16 rounded-xl bg-white text-slate-600 shadow-sm text-2xl flex items-center justify-center border border-slate-200">🔊</button>
+                                <button onclick="window.speakSentence('en-US', true)" aria-label="Play English sentence slow speed" class="tts-btn w-12 h-12 md:w-16 md:h-16 rounded-xl bg-slate-100 text-slate-500 shadow-sm text-2xl flex items-center justify-center border border-slate-200">🐌</button>
+                            </div>
+                            <p class="text-2xl md:text-3xl lg:text-4xl font-bold text-slate-700 mt-2 md:mt-3 spld-en" id="sentence-english"></p>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-white p-6 md:p-10 border-l-2 border-r-2 border-slate-200 flex flex-col gap-3 md:gap-4">
+                        <span class="text-sm md:text-base lg:text-lg font-bold text-teal-600">中文語句 (Chinese Sentence)</span>
+                        <div class="flex items-start gap-4 md:gap-6">
+                            <div class="flex flex-col gap-2 flex-shrink-0">
+                                <button onclick="window.speakSentence('zh-HK', false)" aria-label="Play Chinese sentence normal speed" class="tts-btn w-12 h-12 md:w-16 md:h-16 rounded-xl bg-slate-100 text-slate-700 shadow-sm text-2xl flex items-center justify-center border border-slate-200">🔊</button>
+                                <button onclick="window.speakSentence('zh-HK', true)" aria-label="Play Chinese sentence slow speed" class="tts-btn w-12 h-12 md:w-16 md:h-16 rounded-xl bg-slate-50 text-slate-500 shadow-sm text-2xl flex items-center justify-center border border-slate-200">🐌</button>
+                            </div>
+                            <div class="text-3xl md:text-4xl lg:text-5xl font-medium text-slate-800 leading-relaxed kaishu mt-2 md:mt-3">
+                                <span id="sentence-chinese"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-[#F8FAFC]/80 p-8 md:p-10 rounded-b-3xl border-2 border-slate-200 flex flex-col items-center gap-6 md:gap-8 shadow-inner">
+                        <span class="text-lg md:text-xl lg:text-2xl font-bold text-slate-500 mb-2 md:mb-4 text-center flex flex-col">
+                            <span>選擇語義相符的詞彙</span>
+                            <span class="spld-en text-base mt-2">Select matching vocabulary</span>
+                        </span>
+                        <div class="flex flex-col md:flex-row flex-wrap gap-6 md:gap-8 justify-center w-full" id="sentence-options">
+                            <!-- JS Generated -->
+                        </div>
+                    </div>
+                    
+                    <div class="mt-8 md:mt-10 flex flex-col items-center h-24 transition-opacity w-full text-center">
+                        <span id="sentence-feedback-zh" class="text-2xl md:text-3xl lg:text-4xl font-bold tracking-wide"></span>
+                        <span id="sentence-feedback-en" class="text-lg md:text-xl lg:text-2xl font-bold opacity-80 mt-2 md:mt-3 spld-en"></span>
+                    </div>
+
+                    <!-- Mini Quiz Section -->
+                    <div id="mini-quiz-section" class="hidden flex-col items-center mt-8 w-full bg-emerald-50/70 rounded-3xl border-2 border-emerald-200 p-8 shadow-sm fade-in-up">
+                        <span class="text-2xl md:text-3xl font-bold text-emerald-800 mb-2 tracking-wide">🧠 綜合小測</span>
+                        <span class="text-lg md:text-xl font-bold text-emerald-600 mb-8 spld-en">Mini Quiz</span>
+                        
+                        <div id="quiz-question-container" class="w-full flex flex-col items-center mb-8 text-center">
+                            <!-- JS Generated Question -->
+                        </div>
+
+                        <div class="flex flex-col md:flex-row flex-wrap justify-center gap-6 w-full max-w-4xl" id="mini-quiz-options">
+                            <!-- JS Generated Options -->
+                        </div>
+
+                        <div class="mt-8 h-20 flex flex-col items-center justify-center text-center">
+                            <span id="mini-quiz-feedback-zh" class="text-2xl md:text-3xl font-bold tracking-wide"></span>
+                            <span id="mini-quiz-feedback-en" class="text-base md:text-lg font-bold opacity-80 mt-2 spld-en"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="window.completeWord()" class="focus-next-btn mt-10 md:mt-12 bg-[#059669] hover:bg-[#047857] text-white w-full py-5 md:py-6 rounded-2xl shadow-md transition-transform active:scale-95 hidden flex-col items-center gap-2" id="finish-btn">
+                    <span class="font-bold text-2xl md:text-3xl tracking-widest">完成！進入下一詞彙 ➡️</span>
+                    <span class="font-bold text-sm md:text-base text-emerald-100 font-mono">Completed! Proceed to Next Word</span>
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // 【中一單元八 超越障礙的麻袋】 - 16 個重點詞彙，專為 SEN 學生調適
+        const wordDataList = [
+            {
+                id: 1, word: "千里迢迢", wordJyutping: "cin1 lei5 tiu4 tiu4", wordEnglish: "A long way", 
+                mnemonicZh: "路途非常遙遠，跨越了千山萬水。", mnemonicEn: "A very long distance, crossing mountains and rivers.",
+                targetChar: "千",
+                chunks: [{text: "千里", en: "Thousand miles", emoji: "🗺️"}, {text: "迢迢", en: "Far away", emoji: "🚶‍♂️"}],
+                chars: [
+                    { char: "千", jyutping: "cin1", english: "Thousand", radical: "十", radicalEn: "Ten", bonusWords: [{word: "一千", jyutping: "jat1 cin1", english: "One thousand"}, {word: "千萬", jyutping: "cin1 maan6", english: "Ten million"}] },
+                    { char: "里", jyutping: "lei5", english: "Mile", radical: "里", radicalEn: "Village", bonusWords: [{word: "百里", jyutping: "baak3 lei5", english: "Hundred miles"}, {word: "家裡", jyutping: "gaa1 lei5", english: "At home"}] },
+                    { char: "迢", jyutping: "tiu4", english: "Far", radical: "辶", radicalEn: "Walk", bonusWords: [{word: "迢迢", jyutping: "tiu4 tiu4", english: "Far away"}] }
+                ],
+                sentenceChinese: "他為了見朋友一面，[___] 地從外國趕來。", sentenceEnglish: "To see his friend, he came from a foreign country a long way.", 
+                options: [{zh: "千里迢迢", en: "A long way", emoji: "✈️"}, {zh: "近在咫尺", en: "Very close", emoji: "📍"}], correctOption: "千里迢迢"
+            },
+            {
+                id: 2, word: "嘩然", wordJyutping: "waa1 jin4", wordEnglish: "Surprise", 
+                mnemonicZh: "大家因為驚訝或不滿而發出吵鬧的聲音。", mnemonicEn: "People making noisy sounds due to surprise or dissatisfaction.",
+                targetChar: "然",
+                chunks: [{text: "嘩", en: "Uproar", emoji: "😲"}, {text: "然", en: "Like that", emoji: "🗯️"}],
+                chars: [
+                    { char: "嘩", jyutping: "waa1", english: "Clamor", radical: "口", radicalEn: "Mouth", bonusWords: [{word: "喧嘩", jyutping: "hyun1 waa1", english: "Uproar"}] },
+                    { char: "然", jyutping: "jin4", english: "Correct/So", radical: "火", radicalEn: "Fire", bonusWords: [{word: "然後", jyutping: "jin4 hau6", english: "Then"}, {word: "突然", jyutping: "dat6 jin4", english: "Suddenly"}] }
+                ],
+                sentenceChinese: "這個出人意料的消息一公佈，全場 [___]。", sentenceEnglish: "When this unexpected news was announced, the whole audience was in surprise.", 
+                options: [{zh: "嘩然", en: "Surprise", emoji: "😲"}, {zh: "平靜", en: "Calm", emoji: "🤫"}], correctOption: "嘩然"
+            },
+            {
+                id: 3, word: "異曲同工", wordJyutping: "ji6 kuk1 tung4 gung1", wordEnglish: "Similar", 
+                mnemonicZh: "不同的做法，卻收到同樣好的效果。", mnemonicEn: "Different approaches, but achieving the same good result.",
+                targetChar: "同",
+                chunks: [{text: "異曲", en: "Different tunes", emoji: "🎵"}, {text: "同工", en: "Same result", emoji: "🤝"}],
+                chars: [
+                    { char: "異", jyutping: "ji6", english: "Different", radical: "田", radicalEn: "Field", bonusWords: [{word: "差異", jyutping: "caa1 ji6", english: "Difference"}, {word: "奇異", jyutping: "kei4 ji6", english: "Strange"}] },
+                    { char: "曲", jyutping: "kuk1", english: "Tune", radical: "曰", radicalEn: "Say", bonusWords: [{word: "歌曲", jyutping: "go1 kuk1", english: "Song"}, {word: "彎曲", jyutping: "waan1 kuk1", english: "Curve"}] },
+                    { char: "同", jyutping: "tung4", english: "Same", radical: "口", radicalEn: "Mouth", bonusWords: [{word: "相同", jyutping: "soeng1 tung4", english: "Same"}, {word: "同學", jyutping: "tung4 hok6", english: "Classmate"}] },
+                    { char: "工", jyutping: "gung1", english: "Work", radical: "工", radicalEn: "Work", bonusWords: [{word: "工作", jyutping: "gung1 zok3", english: "Work"}, {word: "工人", jyutping: "gung1 jan4", english: "Worker"}] }
+                ],
+                sentenceChinese: "這兩幅畫雖然風格不同，但表達的情感卻有 [___] 之妙。", sentenceEnglish: "Although these two paintings have different styles, the emotions they express are wonderfully similar.", 
+                options: [{zh: "異曲同工", en: "Similar", emoji: "🤝"}, {zh: "天壤之別", en: "Completely different", emoji: "⚡"}], correctOption: "異曲同工"
+            },
+            {
+                id: 4, word: "固執", wordJyutping: "gu3 zap1", wordEnglish: "Stubborn", 
+                mnemonicZh: "堅持自己的意見，不願意改變。", mnemonicEn: "Insisting on one's own opinion and unwilling to change.",
+                targetChar: "固",
+                chunks: [{text: "固", en: "Solid", emoji: "🧱"}, {text: "執", en: "Hold", emoji: "✊"}],
+                chars: [
+                    { char: "固", jyutping: "gu3", english: "Solid", radical: "囗", radicalEn: "Enclosure", bonusWords: [{word: "堅固", jyutping: "gin1 gu3", english: "Solid"}, {word: "固定", jyutping: "gu3 ding6", english: "Fixed"}] },
+                    { char: "執", jyutping: "zap1", english: "Hold", radical: "土", radicalEn: "Earth", bonusWords: [{word: "執行", jyutping: "zap1 hang4", english: "Execute"}, {word: "執著", jyutping: "zap1 zoek6", english: "Persistent"}] }
+                ],
+                sentenceChinese: "他非常 [___]，聽不進別人的勸告。", sentenceEnglish: "He is very stubborn and won't listen to others' advice.", 
+                options: [{zh: "固執", en: "Stubborn", emoji: "🪨"}, {zh: "隨和", en: "Easy-going", emoji: "🍃"}], correctOption: "固執"
+            },
+            {
+                id: 5, word: "凜然不苟", wordJyutping: "lam5 jin4 bat1 gau2", wordEnglish: "Stern & meticulous", 
+                mnemonicZh: "態度嚴肅可敬，做事認真不隨便。", mnemonicEn: "Stern and respectable attitude, doing things seriously and not carelessly.",
+                targetChar: "不",
+                chunks: [{text: "凜然", en: "Stern", emoji: "😠"}, {text: "不苟", en: "Not careless", emoji: "📋"}],
+                chars: [
+                    { char: "凜", jyutping: "lam5", english: "Stern/Cold", radical: "冫", radicalEn: "Ice", bonusWords: [{word: "凜冽", jyutping: "lam5 lit6", english: "Piercingly cold"}] },
+                    { char: "然", jyutping: "jin4", english: "Correct/So", radical: "火", radicalEn: "Fire", bonusWords: [{word: "突然", jyutping: "dat6 jin4", english: "Suddenly"}] },
+                    { char: "不", jyutping: "bat1", english: "Not", radical: "一", radicalEn: "One", bonusWords: [{word: "不要", jyutping: "bat1 jiu3", english: "Don't"}, {word: "不行", jyutping: "bat1 hang4", english: "Not okay"}] },
+                    { char: "苟", jyutping: "gau2", english: "Careless", radical: "艸", radicalEn: "Grass", bonusWords: [{word: "一絲不苟", jyutping: "jat1 si1 bat1 gau2", english: "Meticulous"}] }
+                ],
+                sentenceChinese: "校長平時 [___]，學生們對他又敬又畏。", sentenceEnglish: "The principal is usually stern & meticulous, and students both respect and fear him.", 
+                options: [{zh: "凜然不苟", en: "Stern & meticulous", emoji: "📋"}, {zh: "馬馬虎虎", en: "Careless", emoji: "🤷"}], correctOption: "凜然不苟"
+            },
+            {
+                id: 6, word: "憐惜", wordJyutping: "lin4 sik1", wordEnglish: "Compassionate", 
+                mnemonicZh: "對受苦的人或小動物感到同情和愛護。", mnemonicEn: "Feeling sympathy and care for suffering people or small animals.",
+                targetChar: "惜",
+                chunks: [{text: "憐", en: "Pity", emoji: "🥺"}, {text: "惜", en: "Cherish", emoji: "❤️"}],
+                chars: [
+                    { char: "憐", jyutping: "lin4", english: "Pity", radical: "心", radicalEn: "Heart", bonusWords: [{word: "可憐", jyutping: "ho2 lin4", english: "Pitiful"}, {word: "憐憫", jyutping: "lin4 man5", english: "Pity"}] },
+                    { char: "惜", jyutping: "sik1", english: "Cherish", radical: "心", radicalEn: "Heart", bonusWords: [{word: "珍惜", jyutping: "zan1 sik1", english: "Cherish"}, {word: "可惜", jyutping: "ho2 sik1", english: "What a pity"}] }
+                ],
+                sentenceChinese: "看到流浪狗在雨中發抖，她不禁心生 [___]。", sentenceEnglish: "Seeing the stray dog shivering in the rain, she couldn't help but feel compassionate.", 
+                options: [{zh: "憐惜", en: "Compassionate", emoji: "🥺"}, {zh: "厭惡", en: "Disgust", emoji: "😒"}], correctOption: "憐惜"
+            },
+            {
+                id: 7, word: "拼命以赴", wordJyutping: "ping3 ming6 ji5 fu6", wordEnglish: "Try the best", 
+                mnemonicZh: "用盡所有的力量，不顧一切去完成目標。", mnemonicEn: "Using all strength and disregarding everything to accomplish a goal.",
+                targetChar: "以",
+                chunks: [{text: "拼命", en: "Try hard", emoji: "💦"}, {text: "以赴", en: "Go towards", emoji: "🏃"}],
+                chars: [
+                    { char: "拼", jyutping: "ping3", english: "Risk", radical: "手", radicalEn: "Hand", bonusWords: [{word: "拼圖", jyutping: "ping3 tou4", english: "Puzzle"}, {word: "拼搏", jyutping: "ping3 bok3", english: "Struggle"}] },
+                    { char: "命", jyutping: "ming6", english: "Life", radical: "口", radicalEn: "Mouth", bonusWords: [{word: "生命", jyutping: "sang1 ming6", english: "Life"}, {word: "救命", jyutping: "gau3 ming6", english: "Save life"}] },
+                    { char: "以", jyutping: "ji5", english: "With/By", radical: "人", radicalEn: "Person", bonusWords: [{word: "所以", jyutping: "so2 ji5", english: "So"}, {word: "可以", jyutping: "ho2 ji5", english: "Can"}] },
+                    { char: "赴", jyutping: "fu6", english: "Go to", radical: "走", radicalEn: "Walk", bonusWords: [{word: "赴約", jyutping: "fu6 joek3", english: "Go to appointment"}] }
+                ],
+                sentenceChinese: "面對這次重要的考試，他決定 [___]。", sentenceEnglish: "Facing this important exam, he decided to try his best.", 
+                options: [{zh: "拼命以赴", en: "Try the best", emoji: "🏃💦"}, {zh: "敷衍了事", en: "Do things carelessly", emoji: "🥱"}], correctOption: "拼命以赴"
+            },
+            {
+                id: 8, word: "鼓勵", wordJyutping: "gu2 lai6", wordEnglish: "Encourage", 
+                mnemonicZh: "給別人加油打氣，讓他們更有信心。", mnemonicEn: "Cheering someone up and making them more confident.",
+                targetChar: "鼓",
+                chunks: [{text: "鼓", en: "Arouse", emoji: "🥁"}, {text: "勵", en: "Encourage", emoji: "💪"}],
+                chars: [
+                    { char: "鼓", jyutping: "gu2", english: "Drum/Arouse", radical: "鼓", radicalEn: "Drum", bonusWords: [{word: "打鼓", jyutping: "daa2 gu2", english: "Play drum"}, {word: "鼓掌", jyutping: "gu2 zoeng2", english: "Applaud"}] },
+                    { char: "勵", jyutping: "lai6", english: "Encourage", radical: "力", radicalEn: "Power", bonusWords: [{word: "勉勵", jyutping: "min5 lai6", english: "Encourage"}, {word: "獎勵", jyutping: "zoeng2 lai6", english: "Reward"}] }
+                ],
+                sentenceChinese: "老師經常 [___] 我們要勇敢嘗試新事物。", sentenceEnglish: "The teacher often encourages us to be brave in trying new things.", 
+                options: [{zh: "鼓勵", en: "Encourage", emoji: "👏"}, {zh: "打擊", en: "Discourage", emoji: "📉"}], correctOption: "鼓勵"
+            },
+            {
+                id: 9, word: "風塵僕僕", wordJyutping: "fung1 can4 buk6 buk6", wordEnglish: "Dusty", 
+                mnemonicZh: "形容經過長途旅行，身上沾滿灰塵，十分疲勞。", mnemonicEn: "Describing someone covered in dust and very tired after a long journey.",
+                targetChar: "風",
+                chunks: [{text: "風塵", en: "Wind & dust", emoji: "🌪️"}, {text: "僕僕", en: "Travel-worn", emoji: "🚶"}],
+                chars: [
+                    { char: "風", jyutping: "fung1", english: "Wind", radical: "風", radicalEn: "Wind", bonusWords: [{word: "大風", jyutping: "daai6 fung1", english: "Strong wind"}, {word: "颱風", jyutping: "toi4 fung1", english: "Typhoon"}] },
+                    { char: "塵", jyutping: "can4", english: "Dust", radical: "土", radicalEn: "Earth", bonusWords: [{word: "灰塵", jyutping: "fui1 can4", english: "Dust"}, {word: "沙塵", jyutping: "saa1 can4", english: "Sand dust"}] },
+                    { char: "僕", jyutping: "buk6", english: "Servant", radical: "人", radicalEn: "Person", bonusWords: [{word: "僕人", jyutping: "buk6 jan4", english: "Servant"}] }
+                ],
+                sentenceChinese: "爸爸出差回來，[___] 的樣子讓人心疼。", sentenceEnglish: "Dad came back from a business trip, looking dusty and making us feel for him.", 
+                options: [{zh: "風塵僕僕", en: "Dusty", emoji: "🎒🌪️"}, {zh: "容光煥發", en: "Glowing with health", emoji: "✨"}], correctOption: "風塵僕僕"
+            },
+            {
+                id: 10, word: "冥頑不靈", wordJyutping: "ming4 waan4 bat1 ling4", wordEnglish: "Stubborn", 
+                mnemonicZh: "思想像石頭一樣死板，不肯聽別人的勸告。", mnemonicEn: "Mind is as rigid as a stone, refusing to listen to others' advice.",
+                targetChar: "不",
+                chunks: [{text: "冥頑", en: "Stubborn", emoji: "🪨"}, {text: "不靈", en: "Not flexible", emoji: "🚫"}],
+                chars: [
+                    { char: "冥", jyutping: "ming4", english: "Dark", radical: "冖", radicalEn: "Cover", bonusWords: [{word: "冥想", jyutping: "ming4 soeng2", english: "Meditate"}] },
+                    { char: "頑", jyutping: "waan4", english: "Stubborn", radical: "頁", radicalEn: "Head", bonusWords: [{word: "頑固", jyutping: "waan4 gu3", english: "Stubborn"}, {word: "頑皮", jyutping: "waan4 pei4", english: "Naughty"}] },
+                    { char: "不", jyutping: "bat1", english: "Not", radical: "一", radicalEn: "One", bonusWords: [{word: "不是", jyutping: "bat1 si6", english: "Is not"}, {word: "不能", jyutping: "bat1 nang4", english: "Cannot"}] },
+                    { char: "靈", jyutping: "ling4", english: "Flexible/Spirit", radical: "雨", radicalEn: "Rain", bonusWords: [{word: "靈活", jyutping: "ling4 wut6", english: "Flexible"}, {word: "機靈", jyutping: "gei1 ling4", english: "Clever"}] }
+                ],
+                sentenceChinese: "這孩子真是 [___]，怎麼說都不肯認錯。", sentenceEnglish: "This child is truly stubborn, refusing to admit his mistake no matter what.", 
+                options: [{zh: "冥頑不靈", en: "Stubborn", emoji: "🪨"}, {zh: "通情達理", en: "Reasonable", emoji: "🧠"}], correctOption: "冥頑不靈"
+            },
+            {
+                id: 11, word: "灰頭土臉", wordJyutping: "fui1 tau4 tou2 lim5", wordEnglish: "Disheveled", 
+                mnemonicZh: "臉上滿是灰塵和泥土，形容神情懊喪或狼狽。", mnemonicEn: "Face full of dust and dirt, describing a dejected or awkward look.",
+                targetChar: "土",
+                chunks: [{text: "灰頭", en: "Ash head", emoji: "🤕"}, {text: "土臉", en: "Dirt face", emoji: "🌫️"}],
+                chars: [
+                    { char: "灰", jyutping: "fui1", english: "Ash/Grey", radical: "火", radicalEn: "Fire", bonusWords: [{word: "灰色", jyutping: "fui1 sik1", english: "Grey"}, {word: "灰心", jyutping: "fui1 sam1", english: "Disheartened"}] },
+                    { char: "頭", jyutping: "tau4", english: "Head", radical: "頁", radicalEn: "Head", bonusWords: [{word: "頭髮", jyutping: "tau4 faat3", english: "Hair"}, {word: "點頭", jyutping: "dim2 tau4", english: "Nod"}] },
+                    { char: "土", jyutping: "tou2", english: "Earth/Dirt", radical: "土", radicalEn: "Earth", bonusWords: [{word: "土地", jyutping: "tou2 dei6", english: "Land"}, {word: "泥土", jyutping: "nai4 tou2", english: "Soil"}] },
+                    { char: "臉", jyutping: "lim5", english: "Face", radical: "肉", radicalEn: "Meat", bonusWords: [{word: "臉蛋", jyutping: "lim5 daan2", english: "Cheek"}, {word: "洗臉", jyutping: "sai2 lim5", english: "Wash face"}] }
+                ],
+                sentenceChinese: "剛打掃完舊倉庫，每個人都弄得 [___]。", sentenceEnglish: "After cleaning the old warehouse, everyone ended up disheveled.", 
+                options: [{zh: "灰頭土臉", en: "Disheveled", emoji: "🧹"}, {zh: "乾乾淨淨", en: "Clean", emoji: "✨"}], correctOption: "灰頭土臉"
+            },
+            {
+                id: 12, word: "語重心長", wordJyutping: "jyu5 cung5 sam1 coeng4", wordEnglish: "Patient", 
+                mnemonicZh: "說話很有分量，心意深長，充滿了耐心和真誠。", mnemonicEn: "Words carry weight and meaning is deep, full of patience and sincerity.",
+                targetChar: "心",
+                chunks: [{text: "語重", en: "Words heavy", emoji: "🗣️"}, {text: "心長", en: "Heart deep", emoji: "❤️"}],
+                chars: [
+                    { char: "語", jyutping: "jyu5", english: "Language/Word", radical: "言", radicalEn: "Speech", bonusWords: [{word: "語言", jyutping: "jyu5 jin4", english: "Language"}, {word: "語氣", jyutping: "jyu5 hei3", english: "Tone"}] },
+                    { char: "重", jyutping: "cung5", english: "Heavy", radical: "里", radicalEn: "Village", bonusWords: [{word: "重要", jyutping: "zung6 jiu3", english: "Important"}, {word: "沉重", jyutping: "cam4 cung5", english: "Heavy"}] },
+                    { char: "心", jyutping: "sam1", english: "Heart", radical: "心", radicalEn: "Heart", bonusWords: [{word: "開心", jyutping: "hoi1 sam1", english: "Happy"}, {word: "中心", jyutping: "zung1 sam1", english: "Center"}] },
+                    { char: "長", jyutping: "coeng4", english: "Long", radical: "長", radicalEn: "Long", bonusWords: [{word: "長度", jyutping: "coeng4 dou6", english: "Length"}, {word: "長久", jyutping: "coeng4 gau2", english: "Long time"}] }
+                ],
+                sentenceChinese: "老師 [___] 地勸告我們要珍惜學習的時間。", sentenceEnglish: "The teacher patiently advised us to cherish our time for studying.", 
+                options: [{zh: "語重心長", en: "Patient", emoji: "👨‍🏫"}, {zh: "敷衍塞責", en: "Perfunctory", emoji: "🙄"}], correctOption: "語重心長"
+            },
+            {
+                id: 13, word: "師老兵疲", wordJyutping: "si1 lou5 bing1 pei4", wordEnglish: "Tired", 
+                mnemonicZh: "軍隊出征時間太長，士兵都感到非常疲勞。", mnemonicEn: "The army has been on campaign too long, and soldiers feel very tired.",
+                targetChar: "老",
+                chunks: [{text: "師老", en: "Army old", emoji: "🪖"}, {text: "兵疲", en: "Soldiers tired", emoji: "😫"}],
+                chars: [
+                    { char: "師", jyutping: "si1", english: "Teacher/Army", radical: "巾", radicalEn: "Towel", bonusWords: [{word: "老師", jyutping: "lou5 si1", english: "Teacher"}, {word: "廚師", jyutping: "cyu4 si1", english: "Chef"}] },
+                    { char: "老", jyutping: "lou5", english: "Old/Tired", radical: "老", radicalEn: "Old", bonusWords: [{word: "老人", jyutping: "lou5 jan4", english: "Old person"}, {word: "古老", jyutping: "gu2 lou5", english: "Ancient"}] },
+                    { char: "兵", jyutping: "bing1", english: "Soldier", radical: "八", radicalEn: "Eight", bonusWords: [{word: "士兵", jyutping: "si6 bing1", english: "Soldier"}, {word: "官兵", jyutping: "gun1 bing1", english: "Officers & men"}] },
+                    { char: "疲", jyutping: "pei4", english: "Tired", radical: "疒", radicalEn: "Sickness", bonusWords: [{word: "疲勞", jyutping: "pei4 lou4", english: "Tired"}, {word: "疲倦", jyutping: "pei4 gyun6", english: "Exhausted"}] }
+                ],
+                sentenceChinese: "經過幾個月的比賽，隊員們已經 [___]，需要休息。", sentenceEnglish: "After months of competition, the team members are already tired and need to rest.", 
+                options: [{zh: "師老兵疲", en: "Tired", emoji: "😫"}, {zh: "精力充沛", en: "Energetic", emoji: "⚡"}], correctOption: "師老兵疲"
+            },
+            {
+                id: 14, word: "驕傲", wordJyutping: "giu1 ngou6", wordEnglish: "Proud", 
+                mnemonicZh: "對自己感到自豪；或指看不起別人。", mnemonicEn: "Feeling proud of oneself; or looking down on others.",
+                targetChar: "傲",
+                chunks: [{text: "驕", en: "Proud", emoji: "🦚"}, {text: "傲", en: "Arrogant", emoji: "😤"}],
+                chars: [
+                    { char: "驕", jyutping: "giu1", english: "Proud", radical: "馬", radicalEn: "Horse", bonusWords: [{word: "驕傲", jyutping: "giu1 ngou6", english: "Proud"}] },
+                    { char: "傲", jyutping: "ngou6", english: "Arrogant", radical: "人", radicalEn: "Person", bonusWords: [{word: "高傲", jyutping: "gou1 ngou6", english: "Haughty"}, {word: "傲慢", jyutping: "ngou6 maan6", english: "Arrogant"}] }
+                ],
+                sentenceChinese: "他在奧運會上贏得金牌，令全體國民感到 [___]。", sentenceEnglish: "He won a gold medal at the Olympics, making all citizens feel proud.", 
+                options: [{zh: "驕傲", en: "Proud", emoji: "🏅"}, {zh: "自卑", en: "Inferior", emoji: "😔"}], correctOption: "驕傲"
+            },
+            {
+                id: 15, word: "鍥而不捨", wordJyutping: "kit3 ji4 bat1 se2", wordEnglish: "Persevere", 
+                mnemonicZh: "一直刻下去不停止，比喻做事堅持到底不放棄。", mnemonicEn: "Keep carving without stopping, metaphor for sticking to something and not giving up.",
+                targetChar: "而",
+                chunks: [{text: "鍥而", en: "Carve and", emoji: "🔪"}, {text: "不捨", en: "Not give up", emoji: "💪"}],
+                chars: [
+                    { char: "鍥", jyutping: "kit3", english: "Carve", radical: "金", radicalEn: "Metal", bonusWords: [{word: "鍥刻", jyutping: "kit3 hak1", english: "Carve"}] },
+                    { char: "而", jyutping: "ji4", english: "And", radical: "而", radicalEn: "And", bonusWords: [{word: "而且", jyutping: "ji4 ce2", english: "And also"}, {word: "然而", jyutping: "jin4 ji4", english: "However"}] },
+                    { char: "不", jyutping: "bat1", english: "Not", radical: "一", radicalEn: "One", bonusWords: [{word: "不要", jyutping: "bat1 jiu3", english: "Don't"}, {word: "不行", jyutping: "bat1 hang4", english: "Not okay"}] },
+                    { char: "捨", jyutping: "se2", english: "Give up", radical: "手", radicalEn: "Hand", bonusWords: [{word: "捨棄", jyutping: "se2 hei3", english: "Give up"}, {word: "不捨", jyutping: "bat1 se2", english: "Reluctant to part"}] }
+                ],
+                sentenceChinese: "只要 [___] 地努力，夢想終有一天會實現。", sentenceEnglish: "As long as you persevere and work hard, your dream will come true one day.", 
+                options: [{zh: "鍥而不捨", en: "Persevere", emoji: "🏃‍♂️"}, {zh: "半途而廢", en: "Give up halfway", emoji: "🛑"}], correctOption: "鍥而不捨"
+            },
+            {
+                id: 16, word: "內省", wordJyutping: "noi6 sing2", wordEnglish: "Introspect", 
+                mnemonicZh: "向自己內心反省，檢查自己的缺點和錯誤。", mnemonicEn: "Reflecting internally to examine one's own shortcomings and mistakes.",
+                targetChar: "內",
+                chunks: [{text: "內", en: "Inside", emoji: "🧠"}, {text: "省", en: "Examine", emoji: "🔍"}],
+                chars: [
+                    { char: "內", jyutping: "noi6", english: "Inside", radical: "入", radicalEn: "Enter", bonusWords: [{word: "內心", jyutping: "noi6 sam1", english: "Inside heart"}, {word: "內部", jyutping: "noi6 bou6", english: "Internal"}] },
+                    { char: "省", jyutping: "sing2", english: "Examine", radical: "目", radicalEn: "Eye", bonusWords: [{word: "反省", jyutping: "faan2 sing2", english: "Reflect"}, {word: "省察", jyutping: "sing2 caat3", english: "Examine"}] }
+                ],
+                sentenceChinese: "做錯事後，我們應該安靜下來好好 [___]。", sentenceEnglish: "After making a mistake, we should quiet down and introspect properly.", 
+                options: [{zh: "內省", en: "Introspect", emoji: "🧘"}, {zh: "推卸", en: "Shirk", emoji: "👉"}], correctOption: "內省"
+            }
+        ];
+
+        // Theme Definitions
+        const themes = ['theme-cream', 'theme-apple', 'theme-blue', 'theme-peach'];
+        let currentThemeIndex = 0;
+
+        window.cycleTheme = () => {
+            document.body.classList.remove(themes[currentThemeIndex]);
+            currentThemeIndex = (currentThemeIndex + 1) % themes.length;
+            document.body.classList.add(themes[currentThemeIndex]);
+        };
+
+        window.currentWordIndex = 0;
+        window.currentWord = wordDataList[0];
+        window.currentSubCharIndex = 0;
+        window.currentPhase3SubCharIndex = 0;
+        window.writer = null;
+        window.isWriterReady = false; 
+        
+        window.completedWords = new Set();
+        window.completedChars = new Set(); 
+
+        window.onload = () => {
+            renderWordList();
+            loadWord(0);
+            window.toggleFocusMode(); 
+            window.addEventListener('resize', () => {
+                if(window.writer) {
+                    initHanziWriter(currentWord.chars[currentSubCharIndex].char);
+                }
+            });
+        };
+
+        // --- 核心共用功能 ---
+        // Jyutping Parsing Logic (Initial + Final + Tone)
+        function parseJyutping(syllable) {
+            let tone = syllable.match(/\d/)?.[0] || '';
+            let text = syllable.replace(/\d/g, '');
+            let initials = ['gw', 'kw', 'ng', 'b', 'p', 'm', 'f', 'd', 't', 'n', 'l', 'g', 'k', 'h', 'w', 'z', 'c', 's', 'j'];
+            let initial = '';
+            for (let i of initials) {
+                if (text.startsWith(i)) {
+                    initial = i;
+                    break;
+                }
+            }
+            let final = text.slice(initial.length);
+            if (initial === 'm' && final === '') { initial = ''; final = 'm'; }
+            if (initial === 'ng' && final === '') { initial = ''; final = 'ng'; }
+            return { initial, final, tone };
+        }
+
+        // 聲調視覺化 (Tone Color Coding for full word)
+        function colorizeJyutping(jyutpingStr) {
+            return jyutpingStr.split(' ').map(s => {
+                const toneMatch = s.match(/\d/);
+                if(toneMatch) {
+                    const tone = toneMatch[0];
+                    return `<span class="tone-${tone} font-black">${s}</span>`;
+                }
+                return s;
+            }).join(' ');
+        }
+
+        // 聲調視覺化 (Detailed breakdown for individual char)
+        function renderJyutpingBreakdown(syllable) {
+            const { initial, final, tone } = parseJyutping(syllable);
+            let html = '';
+            if(initial) html += `<span class="text-blue-500 font-bold" title="Initial (聲母)">${initial}</span><span class="text-slate-300 mx-2">+</span>`;
+            if(final) html += `<span class="text-emerald-500 font-bold" title="Final (韻母)">${final}</span><span class="text-slate-300 mx-2">+</span>`;
+            if(tone) html += `<span class="tone-${tone} font-black" title="Tone (聲調)">${tone}</span>`;
+            html += `<span class="text-slate-300 mx-3">=</span><span class="text-slate-700 font-black">${syllable}</span>`;
+            return html;
+        }
+
+        // Web Audio API 音效 (成功提示)
+        window.playSuccessSound = () => {
+            if(!window.audioCtx) window.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if(window.audioCtx.state === 'suspended') window.audioCtx.resume();
+            const osc = window.audioCtx.createOscillator();
+            const gainNode = window.audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(600, window.audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1200, window.audioCtx.currentTime + 0.1);
+            gainNode.gain.setValueAtTime(0.1, window.audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, window.audioCtx.currentTime + 0.3);
+            osc.connect(gainNode);
+            gainNode.connect(window.audioCtx.destination);
+            osc.start();
+            osc.stop(window.audioCtx.currentTime + 0.3);
+        }
+
+        // 語音播放 (支援慢速)
+        window.speak = (text, lang, isSlow = false) => {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel(); 
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = lang; 
+            
+            if (isSlow) {
+                utterance.rate = 0.4;
+            } else {
+                utterance.rate = lang === 'en-US' ? 0.85 : 0.75; 
+            }
+            window.speechSynthesis.speak(utterance);
+        };
+
+        window.speakSubChar = (lang, isSlow) => {
+            if(lang === 'zh-HK'){
+                window.speak(currentWord.chars[currentSubCharIndex].char, 'zh-HK', isSlow);
+            } else {
+                window.speak(currentWord.chars[currentSubCharIndex].english, 'en-US', isSlow);
+            }
+        }
+        
+        window.speakWord = (lang, isSlow) => {
+            if(lang === 'zh-HK'){
+                window.speak(currentWord.word, 'zh-HK', isSlow);
+            } else {
+                window.speak(currentWord.wordEnglish, 'en-US', isSlow);
+            }
+        }
+        
+        window.speakSentence = (lang, isSlow) => {
+            if(lang === 'zh-HK'){
+                window.speak(currentWord.sentenceChinese.replace('[___]', '空白'), 'zh-HK', isSlow);
+            } else {
+                window.speak(currentWord.sentenceEnglish, 'en-US', isSlow);
+            }
+        }
+
+        window.speakMnemonic = (lang, isSlow) => {
+            if(lang === 'zh-HK'){
+                window.speak(currentWord.mnemonicZh, 'zh-HK', isSlow);
+            } else {
+                window.speak(currentWord.mnemonicEn, 'en-US', isSlow);
+            }
+        }
+
+        // --- 進度條與詞彙庫 ---
+        function updateProgress() {
+            const total = wordDataList.length;
+            const completed = window.completedWords.size;
+            const percentage = (completed / total) * 100;
+            document.getElementById('main-progress-bar').style.width = `${percentage}%`;
+            
+            const progressText = document.getElementById('progress-text');
+            if (progressText) {
+                progressText.innerText = `Word ${window.currentWordIndex + 1} of ${total}`;
+            }
+            
+            updateVocabBank();
+        }
+
+        function toggleVocabBank() {
+            const drawer = document.getElementById('vocab-bank-drawer');
+            drawer.classList.toggle('open');
+        }
+
+        function updateVocabBank() {
+            const list = document.getElementById('vocab-bank-list');
+            list.innerHTML = '';
+            
+            if(window.completedWords.size === 0) {
+                list.innerHTML = '<div class="text-center p-8 text-slate-400 font-bold text-xl spld-en">Your Vocab Bank is empty. Complete words to collect them here!</div>';
+                return;
+            }
+
+            Array.from(window.completedWords).sort((a,b)=>a-b).forEach(idx => {
+                const wordObj = wordDataList[idx];
+                const card = document.createElement('div');
+                card.className = "bg-white p-6 rounded-2xl border border-emerald-200 shadow-sm flex flex-col gap-3 cursor-pointer hover:bg-emerald-50 transition-colors";
+                card.onclick = () => { loadWord(idx); toggleVocabBank(); };
+                
+                const correctOpt = wordObj.options.find(o => o.zh === wordObj.correctOption);
+                const emoji = correctOpt ? correctOpt.emoji : "📚";
+                
+                card.innerHTML = `
+                    <div class="flex items-center gap-4">
+                        <span class="text-5xl">${emoji}</span>
+                        <span class="text-4xl kaishu font-bold text-slate-800">${wordObj.word}</span>
+                    </div>
+                    <span class="text-xl font-bold text-slate-500">${colorizeJyutping(wordObj.wordJyutping)}</span>
+                    <span class="text-2xl font-bold text-emerald-600 spld-en">${wordObj.wordEnglish}</span>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        // --- 核心流程 ---
+        function renderWordList() {
+            const list = document.getElementById('word-list');
+            list.innerHTML = '';
+            wordDataList.forEach((data, index) => {
+                const li = document.createElement('li');
+                const isCurrent = index === currentWordIndex;
+                const isCompleted = window.completedWords.has(index);
+                
+                li.className = `relative cursor-pointer px-3 md:px-5 py-2 md:py-2.5 rounded-lg md:rounded-xl flex flex-col items-center justify-center transition-colors shadow-sm min-w-[90px] md:min-w-[110px] border snap-center ${isCurrent ? 'bg-[#059669] text-white border-[#047857]' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}`;
+                li.onclick = () => {
+                    loadWord(index);
+                    li.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                };
+                
+                const checkMark = isCompleted ? '<span class="absolute top-1 right-1.5 md:top-1.5 md:right-2 text-sm md:text-base drop-shadow-sm">✅</span>' : '';
+                
+                li.innerHTML = `
+                    ${checkMark}
+                    <span class="text-[10px] md:text-xs opacity-90 mb-0.5 font-mono font-bold text-center uppercase spld-en">${data.wordEnglish}</span>
+                    <span class="text-lg md:text-xl lg:text-2xl kaishu font-bold whitespace-nowrap">${data.word}</span>
+                `;
+                list.appendChild(li);
+            });
+            updateProgress();
+        }
+
+        function loadWord(index) {
+            window.currentWordIndex = index;
+            window.currentWord = wordDataList[index];
+            window.currentSubCharIndex = 0; 
+            
+            window.currentPhase3SubCharIndex = currentWord.chars.findIndex(c => c.char === currentWord.targetChar);
+            if(window.currentPhase3SubCharIndex === -1) window.currentPhase3SubCharIndex = 0;
+            
+            renderWordList();
+            
+            // MODULE 1:
+            renderCharTabs();
+            loadSubChar(0);
+            
+            // MODULE 2: Chunking (意群切割與圖標)
+            let equationHtml = "";
+            currentWord.chunks.forEach((chunk, i) => {
+                equationHtml += `
+                    <div class="flex flex-col items-center bg-white p-4 md:p-6 rounded-2xl border border-slate-200 shadow-sm">
+                        <span class="text-5xl md:text-6xl mb-2">${chunk.emoji}</span>
+                        <span class="text-4xl md:text-5xl text-[#059669] font-bold kaishu border-b-4 border-[#34D399] pb-2">${chunk.text}</span>
+                        <span class="text-sm md:text-base font-bold text-slate-500 mt-3 spld-en uppercase tracking-wider">${chunk.en}</span>
+                    </div>
+                `;
+                if(i < currentWord.chunks.length - 1) {
+                    equationHtml += `<span class="text-4xl md:text-5xl text-slate-300 mx-2 md:mx-4 font-black">+</span>`;
+                }
+            });
+            equationHtml += `<span class="text-5xl md:text-6xl text-slate-300 mx-3 md:mx-5 font-black">=</span> <span class="text-5xl md:text-6xl text-slate-800 font-bold border-b-4 border-slate-800 pb-2 md:pb-3 ml-2 md:ml-4 mt-3 md:mt-0 inline-block">${currentWord.word}</span>`;
+            
+            document.getElementById('word-equation').innerHTML = equationHtml;
+            document.getElementById('display-word-jyutping').innerHTML = colorizeJyutping(currentWord.wordJyutping);
+            document.getElementById('display-word-english').innerText = currentWord.wordEnglish;
+            document.getElementById('display-mnemonic-zh').innerText = currentWord.mnemonicZh;
+            document.getElementById('display-mnemonic-en').innerText = currentWord.mnemonicEn;
+            
+            // Fetch Image for Phase 2 (Use correctOption Emoji)
+            const correctOpt = currentWord.options.find(o => o.zh === currentWord.correctOption);
+            document.getElementById('display-word-image').innerHTML = `
+                <div class="emoji-bg">${correctOpt ? correctOpt.emoji : ''}</div>
+            `;
+
+            // MODULE 3:
+            renderPhase3Tabs();
+            loadPhase3SubChar(window.currentPhase3SubCharIndex);
+            
+            // MODULE 4:
+            document.getElementById('sentence-english').innerText = currentWord.sentenceEnglish;
+            const formattedBlankSentence = currentWord.sentenceChinese.replace("[___]", "[        ]");
+            document.getElementById('sentence-chinese').innerText = formattedBlankSentence;
+            
+            document.getElementById('sentence-feedback-zh').innerText = "";
+            document.getElementById('sentence-feedback-en').innerText = "";
+            document.getElementById('mini-quiz-feedback-zh').innerText = "";
+            document.getElementById('mini-quiz-feedback-en').innerText = "";
+            
+            document.getElementById('mini-quiz-section').classList.add('hidden');
+            document.getElementById('mini-quiz-section').classList.remove('flex');
+            document.getElementById('finish-btn').classList.add('hidden');
+            document.getElementById('finish-btn').classList.remove('flex');
+
+            renderSentenceOptions();
+            setTimeout(() => { initHanziWriter(currentWord.chars[currentSubCharIndex].char); }, 100);
+
+            if(document.body.classList.contains('focus-mode-active')) {
+                window.nextModule(1);
+            }
+        }
+
+        // ================= Phase 1 =================
+        function renderCharTabs() {
+            const container = document.getElementById('char-tabs-container');
+            container.innerHTML = '';
+            currentWord.chars.forEach((cObj, index) => {
+                const btn = document.createElement('button');
+                
+                const charKey = window.currentWordIndex + '-' + index;
+                const isCompleted = window.completedChars.has(charKey);
+                const checkMark = isCompleted ? '<span class="text-emerald-500 ml-2 text-xl md:text-2xl drop-shadow-sm">✅</span>' : '';
+                
+                btn.className = `char-tab px-8 md:px-10 py-4 rounded-xl text-3xl md:text-4xl kaishu flex items-center justify-center gap-2 ${index === currentSubCharIndex ? 'active' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`;
+                btn.innerHTML = `<span>${cObj.char}</span>${checkMark}`;
+                btn.onclick = () => loadSubChar(index);
+                container.appendChild(btn);
+            });
+        }
+
+        function loadSubChar(index) {
+            window.currentSubCharIndex = index;
+            renderCharTabs();
+            
+            const cObj = currentWord.chars[index];
+            
+            // 拼音與語意
+            document.getElementById('sub-char-jyutping').innerHTML = colorizeJyutping(cObj.jyutping);
+            document.getElementById('sub-char-english').innerText = cObj.english;
+            
+            // 語音意識深度拆解 (Phonics Mapping)
+            document.getElementById('sub-char-jyutping-breakdown').innerHTML = renderJyutpingBreakdown(cObj.jyutping);
+            
+            // Orthographic Mapping (部首解析)
+            document.getElementById('sub-char-radical').innerText = cObj.radical;
+            document.getElementById('sub-char-radical-en').innerText = cObj.radicalEn;
+            
+            document.getElementById('quiz-feedback-zh').innerText = "";
+            document.getElementById('quiz-feedback-en').innerText = "";
+            
+            setTimeout(() => { initHanziWriter(cObj.char); }, 100);
+        }
+
+        function initHanziWriter(character) {
+            const container = document.getElementById('canvas-container');
+            const targetCanvas = document.getElementById('character-canvas');
+            targetCanvas.innerHTML = ''; 
+            
+            let size = container.clientWidth;
+            if(size === 0) size = 280; 
+
+            window.isWriterReady = false; 
+
+            // 針對 DCD 學生的寬容設定
+            window.writer = HanziWriter.create('character-canvas', character, {
+                width: size,
+                height: size,
+                padding: 10,
+                strokeColor: '#1E293B',
+                radicalColor: '#EF4444', 
+                showOutline: true,       // 始終顯示底線 (空間感知輔助)
+                strokeAnimationSpeed: 1.0, // 動畫調慢
+                delayBetweenStrokes: 150,
+                leniency: 2.5,           // 調高容錯率 (小肌肉控制輔助)
+                showHintAfterMisses: 1,
+                onLoadCharDataSuccess: function() {
+                    window.isWriterReady = true;
+                    document.getElementById('quiz-feedback-zh').innerText = "";
+                    document.getElementById('quiz-feedback-en').innerText = "";
+                },
+                onLoadCharDataError: function(reason) {
+                    window.isWriterReady = false;
+                    const fbZh = document.getElementById('quiz-feedback-zh');
+                    const fbEn = document.getElementById('quiz-feedback-en');
+                    
+                    targetCanvas.innerHTML = `<div class="fallback-text kaishu">${character}</div>`;
+                    
+                    if (fbZh && fbEn) {
+                        fbZh.innerText = "抱歉，系統暫無此字元的筆順數據";
+                        fbEn.innerText = "Sorry, stroke data unavailable";
+                        fbZh.className = "text-xl font-bold text-rose-600 tracking-wide";
+                        fbEn.className = "text-sm font-bold opacity-80 text-rose-500 mt-1 spld-en";
+                    }
+                }
+            });
+        }
+
+        window.playAnimation = () => {
+            if(window.writer && window.isWriterReady) {
+                try {
+                    window.writer.animateCharacter({
+                        onComplete: function() {
+                            const charKey = window.currentWordIndex + '-' + window.currentSubCharIndex;
+                            window.completedChars.add(charKey);
+                            renderCharTabs();
+                        }
+                    });
+                } catch(e) { console.error("Animation Error:", e); }
+            }
+        };
+
+        window.startQuiz = () => {
+            if(!window.writer || !window.isWriterReady) return;
+            
+            const fbZh = document.getElementById('quiz-feedback-zh');
+            const fbEn = document.getElementById('quiz-feedback-en');
+            
+            fbZh.innerText = "請在上方進行筆順測試";
+            fbEn.innerText = "Please test your strokes above";
+            fbZh.className = "text-xl md:text-2xl font-bold text-emerald-600 tracking-wide";
+            fbEn.className = "text-base md:text-lg font-bold opacity-80 text-emerald-500 mt-1 spld-en";
+            
+            window.writer.quiz({
+                onMistake: function() {
+                    fbZh.innerText = "筆順錯誤，請重新嘗試";
+                    fbEn.innerText = "Stroke error, please retry";
+                    fbZh.className = "text-xl md:text-2xl font-bold text-amber-600 tracking-wide";
+                    fbEn.className = "text-base md:text-lg font-bold opacity-80 text-amber-500 mt-1 spld-en";
+                },
+                onComplete: function() {
+                    fbZh.innerText = "筆順準確";
+                    fbEn.innerText = "Strokes accurate";
+                    fbZh.className = "text-xl md:text-2xl font-bold text-emerald-600 tracking-wide";
+                    fbEn.className = "text-base md:text-lg font-bold opacity-80 text-emerald-500 mt-1 spld-en";
+                    
+                    window.playSuccessSound();
+                    
+                    const charKey = window.currentWordIndex + '-' + window.currentSubCharIndex;
+                    window.completedChars.add(charKey);
+                    renderCharTabs();
+                }
+            });
+        };
+
+        // ================= Phase 3 =================
+        function renderPhase3Tabs() {
+            const container = document.getElementById('phase3-char-tabs-container');
+            container.innerHTML = '';
+            currentWord.chars.forEach((cObj, index) => {
+                const btn = document.createElement('button');
+                const isTarget = (cObj.char === currentWord.targetChar);
+                btn.className = `char-tab-phase3 px-8 md:px-10 py-4 rounded-xl text-3xl md:text-4xl kaishu flex items-center gap-3 ${index === window.currentPhase3SubCharIndex ? 'active' : 'text-slate-500 hover:bg-rose-50 hover:text-rose-800'}`;
+                
+                btn.innerHTML = `${cObj.char} ${isTarget ? '<span class="text-base font-sans bg-rose-100 text-rose-600 px-3 py-1 rounded-full font-bold">⭐ 推薦</span>' : ''}`;
+                
+                btn.onclick = () => loadPhase3SubChar(index);
+                container.appendChild(btn);
+            });
+        }
+
+        function loadPhase3SubChar(index) {
+            window.currentPhase3SubCharIndex = index;
+            const cObj = currentWord.chars[index];
+            
+            const tabs = document.getElementById('phase3-char-tabs-container').children;
+            for(let i=0; i<tabs.length; i++) {
+                tabs[i].className = `char-tab-phase3 px-8 md:px-10 py-4 rounded-xl text-3xl md:text-4xl kaishu flex items-center gap-3 ${i === index ? 'active' : 'text-slate-500 hover:bg-rose-50 hover:text-rose-800'}`;
+            }
+
+            let ruleBlankHtml = "";
+            currentWord.chars.forEach(partObj => {
+                if(partObj.char === cObj.char) {
+                    ruleBlankHtml += `[ ___ ] `;
+                } else {
+                    ruleBlankHtml += `${partObj.char}`;
+                }
+            });
+            document.getElementById('bonus-rule-blank').innerText = ruleBlankHtml;
+            document.getElementById('bonus-rule-char').innerText = cObj.char;
+
+            document.getElementById('bonus-feedback-zh').innerText = "";
+            document.getElementById('bonus-feedback-en').innerText = "";
+
+            const bonusContainer = document.getElementById('bonus-words-container');
+            bonusContainer.innerHTML = '';
+            cObj.bonusWords.forEach(bw => {
+                const bwDiv = document.createElement('div');
+                bwDiv.className = "bonus-word-card flex flex-col items-center bg-[#FAFAFA] p-6 md:p-8 rounded-2xl border-2 border-rose-200 shadow-sm w-full cursor-pointer transition-all transform hover:-translate-y-1";
+                bwDiv.onclick = () => window.selectBonusWord(bwDiv, bw.word);
+                bwDiv.innerHTML = `
+                    <div class="flex items-center gap-3 mb-4">
+                        <span class="text-4xl md:text-5xl kaishu font-black text-slate-800 pointer-events-none">${bw.word.replace(cObj.char, `<span class="text-rose-600 underline decoration-rose-300 decoration-4">${cObj.char}</span>`)}</span>
+                    </div>
+                    <span class="text-xl md:text-2xl font-mono text-slate-500 font-bold pointer-events-none">${colorizeJyutping(bw.jyutping)}</span>
+                    <span class="text-2xl md:text-3xl font-bold text-rose-600 mt-2 pointer-events-none spld-en">${bw.english}</span>
+                `;
+                bonusContainer.appendChild(bwDiv);
+            });
+        }
+
+        window.selectBonusWord = (element, word) => {
+            window.speak(word, 'zh-HK');
+            
+            document.querySelectorAll('.bonus-word-card').forEach(el => {
+                el.classList.remove('border-emerald-400', 'bg-emerald-50', 'scale-105', 'shadow-md');
+                el.classList.add('border-rose-200', 'bg-[#FAFAFA]');
+            });
+            
+            element.classList.remove('border-rose-200', 'bg-[#FAFAFA]');
+            element.classList.add('border-emerald-400', 'bg-emerald-50', 'scale-105', 'shadow-md');
+
+            document.getElementById('bonus-feedback-zh').innerText = "已鎖定應試配詞。";
+            document.getElementById('bonus-feedback-en').innerText = "Tactical word locked.";
+        };
+
+        // ================= Phase 4 =================
+        function renderSentenceOptions() {
+            const container = document.getElementById('sentence-options');
+            container.innerHTML = '';
+            
+            currentWord.options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = "flex flex-col items-center justify-center px-6 md:px-10 py-5 md:py-6 w-full md:w-auto bg-white border-4 border-slate-300 text-slate-700 rounded-2xl hover:border-emerald-50 hover:bg-emerald-50 transition-all shadow-sm";
+                btn.onclick = () => checkSentence(opt, btn);
+                btn.innerHTML = `
+                    <span class="text-5xl mb-2">${opt.emoji}</span>
+                    <span class="font-bold text-3xl md:text-4xl kaishu">${opt.zh}</span>
+                    <span class="text-lg md:text-xl font-bold text-slate-400 mt-2 spld-en">${opt.en}</span>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function checkSentence(selectedOpt, btnElement) {
+            const fbZh = document.getElementById('sentence-feedback-zh');
+            const fbEn = document.getElementById('sentence-feedback-en');
+            
+            window.speak(selectedOpt.zh, 'zh-HK');
+            
+            Array.from(document.getElementById('sentence-options').children).forEach(b => {
+                b.className = "flex flex-col items-center justify-center px-6 md:px-10 py-5 md:py-6 w-full md:w-auto bg-white border-4 border-slate-300 text-slate-700 rounded-2xl transition-all shadow-sm";
+            });
+
+            if (selectedOpt.zh === currentWord.correctOption) {
+                btnElement.classList.add('bg-emerald-50', 'border-emerald-500', 'text-emerald-800');
+                
+                fbZh.innerText = "邏輯相符。";
+                fbEn.innerText = "Logical match.";
+                fbZh.className = "text-3xl md:text-4xl font-bold text-emerald-600 tracking-wide";
+                fbEn.className = "text-xl md:text-2xl font-bold opacity-80 mt-2 md:mt-3 text-emerald-500 spld-en";
+                
+                document.getElementById('sentence-chinese').innerText = currentWord.sentenceChinese.replace("[___]", `[ ${selectedOpt.zh} ]`);
+                window.playSuccessSound();
+                
+                document.getElementById('mini-quiz-section').classList.remove('hidden');
+                document.getElementById('mini-quiz-section').classList.add('flex');
+                
+                generateMiniQuiz();
+                
+                setTimeout(() => { document.getElementById('mini-quiz-section').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 300);
+                
+            } else {
+                btnElement.classList.add('bg-rose-50', 'border-rose-400', 'text-rose-800', 'opacity-50');
+                
+                fbZh.innerText = "選項不符，請參考英文語境。";
+                fbEn.innerText = "Mismatch, please refer to English context.";
+                fbZh.className = "text-2xl md:text-3xl lg:text-4xl font-bold text-rose-600 tracking-wide";
+                fbEn.className = "text-lg md:text-xl lg:text-2xl font-bold opacity-80 mt-2 md:mt-3 text-rose-500 spld-en";
+            }
+        }
+
+        function generateMiniQuiz() {
+            const qContainer = document.getElementById('quiz-question-container');
+            const optsContainer = document.getElementById('mini-quiz-options');
+            const feedbackZh = document.getElementById('mini-quiz-feedback-zh');
+            const feedbackEn = document.getElementById('mini-quiz-feedback-en');
+
+            feedbackZh.innerText = "";
+            feedbackEn.innerText = "";
+            optsContainer.innerHTML = "";
+            
+            qContainer.innerHTML = `
+                <span class="text-xl md:text-2xl font-bold text-emerald-700 mb-2">請選出與以下英文意思相符的詞彙：</span>
+                <span class="text-base md:text-lg font-bold text-emerald-600 mb-6 spld-en">Choose the word matching the English meaning:</span>
+                <span class="text-4xl md:text-5xl font-black text-emerald-900 bg-white px-10 py-6 rounded-2xl shadow-sm border-2 border-emerald-200 spld-en">${currentWord.wordEnglish}</span>
+            `;
+
+            let distractors = wordDataList.filter(w => w.id !== currentWord.id);
+            distractors = distractors.sort(() => 0.5 - Math.random()).slice(0, 2);
+            let options = [currentWord, ...distractors].sort(() => 0.5 - Math.random());
+
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = "px-8 md:px-12 py-5 md:py-6 bg-white border-4 border-slate-200 text-slate-700 rounded-2xl font-bold text-3xl md:text-4xl kaishu hover:border-emerald-400 hover:bg-emerald-50 transition-all shadow-sm";
+                btn.innerText = opt.word;
+                btn.onclick = () => {
+                    window.speak(opt.word, 'zh-HK');
+                    
+                    Array.from(optsContainer.children).forEach(b => {
+                        b.className = "px-8 md:px-12 py-5 md:py-6 bg-white border-4 border-slate-200 text-slate-700 rounded-2xl font-bold text-3xl md:text-4xl kaishu transition-all shadow-sm";
+                    });
+                    
+                    if(opt.id === currentWord.id) {
+                        btn.className = "px-8 md:px-12 py-5 md:py-6 bg-emerald-100 border-4 border-emerald-500 text-emerald-800 rounded-2xl font-bold text-3xl md:text-4xl kaishu shadow-sm";
+                        feedbackZh.innerText = "✅ 語義匹配正確！";
+                        feedbackEn.innerText = "Semantic match correct!";
+                        feedbackZh.className = "text-2xl md:text-3xl font-bold text-emerald-600 tracking-wide";
+                        feedbackEn.className = "text-lg font-bold opacity-80 mt-2 text-emerald-600 spld-en";
+                        
+                        window.playSuccessSound();
+                        
+                        const finishBtn = document.getElementById('finish-btn');
+                        finishBtn.classList.remove('hidden');
+                        finishBtn.classList.add('flex');
+                        setTimeout(() => { finishBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 100);
+                    } else {
+                        btn.className = "px-8 md:px-12 py-5 md:py-6 bg-rose-50 border-4 border-rose-300 text-rose-700 rounded-2xl font-bold text-3xl md:text-4xl kaishu shadow-sm opacity-70";
+                        feedbackZh.innerText = "❌ 語義不符，請再試一次。";
+                        feedbackEn.innerText = "Mismatch, please try again.";
+                        feedbackZh.className = "text-2xl md:text-3xl font-bold text-rose-500 tracking-wide";
+                        feedbackEn.className = "text-lg font-bold opacity-80 mt-2 text-rose-500 spld-en";
+                    }
+                };
+                optsContainer.appendChild(btn);
+            });
+        }
+
+        window.toggleFocusMode = () => {
+            const isChecked = document.getElementById('sen-toggle').checked;
+            const body = document.body;
+            const buttons = document.querySelectorAll('.focus-next-btn');
+            
+            if (isChecked) {
+                body.classList.add('focus-mode-active');
+                buttons.forEach(b => {
+                    b.classList.remove('hidden');
+                    b.classList.add('flex');
+                });
+                window.nextModule(1); 
+            } else {
+                body.classList.remove('focus-mode-active');
+                buttons.forEach(b => {
+                    b.classList.remove('flex');
+                    b.classList.add('hidden');
+                });
+                document.querySelectorAll('.learning-module').forEach(el => el.classList.add('active-module'));
+            }
+        };
+
+        window.nextModule = (stepNumber) => {
+            if(!document.body.classList.contains('focus-mode-active')) return;
+            
+            document.querySelectorAll('.learning-module').forEach(el => {
+                el.classList.remove('active-module');
+            });
+            const target = document.getElementById(`module-${stepNumber}`);
+            if (target) {
+                target.classList.add('active-module');
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        };
+
+        window.completeWord = () => {
+            window.completedWords.add(window.currentWordIndex);
+            
+            if (window.currentWordIndex < wordDataList.length - 1) {
+                loadWord(window.currentWordIndex + 1);
+                const list = document.getElementById('word-list');
+                const activeItem = list.children[window.currentWordIndex];
+                if (activeItem) {
+                    activeItem.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                }
+            } else {
+                renderWordList(); 
+                alert("系統提示：所有詞彙解碼完成。\nSystem Alert: All vocabulary decoding completed.");
+                loadWord(0); 
+            }
+        };
+    </script>
+</body>
+</html>
